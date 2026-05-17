@@ -1,0 +1,189 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum BookVolume {
+  QI_SHANG
+  QI_XIA
+  BA_SHANG
+  BA_XIA
+  JIU_SHANG
+  JIU_XIA
+}
+
+enum QuestionType {
+  SINGLE_CHOICE
+  TRUE_FALSE
+  MATERIAL
+  SHORT_ANSWER
+  FILL_BLANK
+  OTHER
+}
+
+enum ReviewStatus {
+  AI_PARSED
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum AssetType {
+  IMAGE
+  TABLE
+}
+
+enum PaperStatus {
+  DRAFT
+  EXPORTED
+}
+
+model SourcePaper {
+  id                       String     @id @default(cuid())
+  title                    String
+  sourceName               String?
+  year                     Int?
+  province                 String?
+  city                     String?
+  school                   String?
+  originalQuestionFileName String?
+  originalAnswerFileName   String?
+  createdAt                DateTime   @default(now())
+  updatedAt                DateTime   @updatedAt
+  questions                Question[]
+}
+
+model KnowledgePoint {
+  id            String                   @id @default(cuid())
+  volume        BookVolume
+  unitName      String
+  lessonTitle   String
+  name          String
+  description   String?
+  sortOrder     Int                      @default(0)
+  isActive      Boolean                  @default(true)
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+  questionLinks QuestionKnowledgePoint[]
+
+  @@unique([volume, unitName, lessonTitle, name])
+}
+
+model Question {
+  id                   String                   @id @default(cuid())
+  type                 QuestionType
+  stem                 String
+  answer               String
+  difficulty           Int?
+  difficultyConfidence Float?
+  difficultyReason     String?
+  knowledgeConfidence  Float?
+  reviewStatus         ReviewStatus             @default(AI_PARSED)
+  reviewReason         String?
+  parseIssues          Json?
+  aiParsedRaw          Json?
+  aiWarnings           Json?
+  aiUncertain          Boolean                  @default(false)
+  sourcePaperId        String
+  sourcePaper          SourcePaper              @relation(fields: [sourcePaperId], references: [id], onDelete: Cascade)
+  sourceQuestionNo     String?
+  hasImage             Boolean                  @default(false)
+  hasTable             Boolean                  @default(false)
+  contentHash          String?
+  answerHash           String?
+  deletedAt            DateTime?
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+  options              QuestionOption[]
+  assets               QuestionAsset[]
+  knowledgePoints      QuestionKnowledgePoint[]
+  paperQuestions       PaperQuestion[]
+
+  @@index([reviewStatus])
+  @@index([sourcePaperId])
+  @@index([contentHash])
+}
+
+model QuestionOption {
+  id         String   @id @default(cuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  key        String
+  label      String
+  sortOrder  Int      @default(0)
+
+  @@unique([questionId, key])
+  @@index([questionId])
+}
+
+model QuestionKnowledgePoint {
+  id               String          @id @default(cuid())
+  questionId       String
+  question         Question        @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  knowledgePointId String?
+  knowledgePoint   KnowledgePoint? @relation(fields: [knowledgePointId], references: [id], onDelete: SetNull)
+  name             String
+  volume           BookVolume
+  unitName         String
+  lessonTitle      String
+  confidence       Float?
+  isPrimary        Boolean         @default(false)
+  explanationText  String?
+  isZhongkao       Boolean         @default(false)
+  isMock           Boolean         @default(false)
+
+  @@index([questionId])
+  @@index([knowledgePointId])
+}
+
+model QuestionAsset {
+  id          String    @id @default(cuid())
+  questionId  String
+  question    Question  @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  type        AssetType
+  r2Key       String
+  url         String
+  fileName    String
+  mimeType    String
+  sizeBytes   Int?
+  width       Int?
+  height      Int?
+  sortOrder   Int       @default(0)
+  placeholder String
+
+  @@index([questionId])
+  @@index([r2Key])
+}
+
+model GeneratedPaper {
+  id                      String          @id @default(cuid())
+  title                   String
+  description             String?
+  status                  PaperStatus     @default(DRAFT)
+  totalScore              Float           @default(0)
+  exportedQuestionDocxKey String?
+  exportedQuestionDocxUrl String?
+  exportedAnswerDocxKey   String?
+  exportedAnswerDocxUrl   String?
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
+  questions               PaperQuestion[]
+}
+
+model PaperQuestion {
+  id               String         @id @default(cuid())
+  generatedPaperId String
+  generatedPaper   GeneratedPaper @relation(fields: [generatedPaperId], references: [id], onDelete: Cascade)
+  questionId       String
+  question         Question       @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  sortOrder        Int            @default(0)
+  score            Float
+  createdAt        DateTime       @default(now())
+
+  @@unique([generatedPaperId, questionId])
+  @@index([generatedPaperId])
+  @@index([questionId])
+}
